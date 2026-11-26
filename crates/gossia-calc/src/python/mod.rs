@@ -59,6 +59,10 @@ pub const CHARTS: &str = include_str!("charts.py");
 /// `gossia.pyplot`, which formulas and modules have as `plt`.
 pub const PYPLOT: &str = include_str!("pyplot.py");
 
+/// `gossia.diagram` (DESIGN.md, "Diagrams, 0.8.0"): boxes and the lines
+/// between them, laid out by `graph_layout`.
+pub const DIAGRAM: &str = include_str!("diagram.py");
+
 /// The world outline of Gossia pyplot: Natural Earth's land and country
 /// borders at 1:110m, public domain (DESIGN.md, "The world outline").
 const WORLD: &str = include_str!("world.txt");
@@ -71,6 +75,7 @@ pub const CHART_FUNCTIONS: &[(&str, &str)] = &[
     ("Scatter", "scatter_chart"),
     ("Sankey", "sankey_chart"),
     ("Map", "map_chart"),
+    ("Graph", "graph_chart"),
 ];
 
 /// Standard library modules formulas can use by name, without importing them
@@ -364,7 +369,7 @@ impl PythonEngine {
             "false" => Some(vm.ctx.new_bool(false).into()),
             "null" => Some(vm.ctx.none()),
             "plt" => self.shared.stdlib.borrow().get("gossia.pyplot").cloned(),
-            "map_chart" => self.prelude.get_item("map_chart", vm).ok(),
+            "map_chart" | "graph_chart" => self.prelude.get_item(name, vm).ok(),
             _ => None,
         }
     }
@@ -806,6 +811,18 @@ fn set_up(
     let package = vm.new_module("gossia", vm.ctx.new_dict(), None);
     package.as_object().set_attr("pyplot", pyplot.clone(), vm)?;
     prelude.set_item("_pyplot", pyplot.clone().into(), vm)?;
+    // gossia.diagram, the same way, with pyplot's colours and PLAIN.
+    let diagram_dict = vm.ctx.new_dict();
+    diagram_dict.set_item("__name__", vm.ctx.new_str("gossia.diagram").into(), vm)?;
+    diagram_dict.set_item("PLAIN", prelude.get_item("PLAIN", vm)?, vm)?;
+    diagram_dict.set_item("_colour", pyplot_dict.get_item("_colour", vm)?, vm)?;
+    let scope = Scope::with_builtins(None, diagram_dict.clone(), vm);
+    vm.run_string(scope, DIAGRAM, "<gossia diagram>")?;
+    let diagram = vm.new_module("gossia.diagram", diagram_dict, None);
+    package
+        .as_object()
+        .set_attr("diagram", diagram.clone(), vm)?;
+    prelude.set_item("_diagram", diagram.clone().into(), vm)?;
     shared
         .stdlib
         .borrow_mut()
@@ -814,6 +831,10 @@ fn set_up(
         .stdlib
         .borrow_mut()
         .insert("gossia.pyplot".to_owned(), pyplot.clone().into());
+    shared
+        .stdlib
+        .borrow_mut()
+        .insert("gossia.diagram".to_owned(), diagram.into());
     // After the prelude, which imports `_gossia` and so makes its types.
     // The prelude only reads `_source_access` when a source is used.
     let access = node::_gossia::SourceAccess {
@@ -951,6 +972,10 @@ mod tests_disconnect;
 #[cfg(test)]
 #[path = "tests_pyplot.rs"]
 mod tests_pyplot;
+
+#[cfg(test)]
+#[path = "tests_diagram.rs"]
+mod tests_diagram;
 
 #[cfg(test)]
 #[path = "tests_gc.rs"]

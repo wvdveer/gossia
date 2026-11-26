@@ -1,5 +1,7 @@
 # The built-in chart types (DESIGN.md, Reports, "Chart functions"): bar,
-# line, pie and scatter. Each is a function that takes the data to draw and
+# line, pie, scatter, Sankey, map and graph (the graph is drawn with
+# gossia.diagram, which lays out boxes and arrows for a chart of your own
+# too). Each is a function that takes the data to draw and
 # returns SVG, as a chart type of your own does; copy one as the start of a
 # new chart type in a module of the workbook:
 #
@@ -583,3 +585,67 @@ def sankey_chart(sources, targets, values, title=None, *, width, height):
         svg.label(x - 4 if end else x + bar + 4, y0[i] + h / 2 + 3, names[i],
                   _tick_text(round(value[i], 2)), 'end' if end else 'start')
     return svg.done()
+
+
+def _optional(values, what, count, goes_with):
+    """An optional list with one entry for each of `goes_with`."""
+    if values is None:
+        return None
+    values = _list(values, what)
+    if len(values) != count:
+        raise ValueError('there are %d %s for %d %s; they go together, one each'
+                         % (len(values), what, count, goes_with))
+    return values
+
+
+@chart("Graph")
+def graph_chart(sources, targets, edge_labels=None, nodes=None, node_labels=None,
+                node_groups=None, direction="down", title=None, *, width, height):
+    """A box for each name and an arrow from each source to its target,
+    laid out in ranks along the arrows. sources and targets are lists of the
+    same length, one arrow at each place; edge_labels go with them. nodes
+    lists names to show (boxes without arrows too) in the order wanted;
+    node_labels (the text shown in place of the name) and node_groups (which
+    colour the boxes, with a legend) go with nodes, one each. direction is
+    down, right, up or left."""
+    froms = [_label(s) for s in _list(sources, 'sources')]
+    tos = [_label(t) for t in _list(targets, 'targets')]
+    if len(froms) != len(tos):
+        raise ValueError('there are %d sources and %d targets; they go together, one arrow '
+                         'at each place' % (len(froms), len(tos)))
+    for name in froms + tos:
+        if name == '':
+            raise ValueError('a source or target is empty')
+    texts = _optional(edge_labels, 'edge labels', len(froms), 'arrows')
+    names = None
+    if nodes is not None:
+        names = [_label(n) for n in _list(nodes, 'nodes')]
+        seen = set()
+        for name in names:
+            if name in seen:
+                raise ValueError('%s is in nodes twice' % name)
+            seen.add(name)
+    for given, what in ((node_labels, 'node_labels'), (node_groups, 'node_groups')):
+        if given is not None and names is None:
+            raise ValueError('%s go with nodes, one each; give nodes too' % what)
+    shown = _optional(node_labels, 'node labels', len(names or []), 'nodes')
+    groups = _optional(node_groups, 'node groups', len(names or []), 'nodes')
+    colours = {}
+    legend = []
+    if groups is not None:
+        for g in groups:
+            g = _label(g)
+            if g and g not in colours:
+                if len(colours) == len(_SERIES):
+                    raise ValueError('a graph has at most %d groups' % len(_SERIES))
+                colours[g] = _SERIES[len(colours)]
+                legend.append((g, colours[g]))
+    d = _diagram.Diagram(direction=direction)
+    for i, name in enumerate(names or []):
+        label = _label(shown[i]) if shown is not None and shown[i] is not None else None
+        colour = colours.get(_label(groups[i])) if groups is not None else None
+        d.node(name, label, colour=colour)
+    for k, (a, b) in enumerate(zip(froms, tos)):
+        text = texts[k] if texts is not None else None
+        d.edge(a, b, label=None if text is None or _label(text) == '' else _label(text))
+    return d.svg(width, height, title=title, legend=legend if len(legend) > 1 else None)

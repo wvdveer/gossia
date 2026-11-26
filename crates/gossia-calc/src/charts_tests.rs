@@ -123,7 +123,7 @@ fn the_built_in_chart_types_come_first_then_those_of_the_modules() {
     let names: Vec<String> = b.calc.chart_types().into_iter().map(|t| t.name).collect();
     assert_eq!(
         names,
-        ["Bar", "Line", "Pie", "Scatter", "Sankey", "Map", "Funnel"]
+        ["Bar", "Line", "Pie", "Scatter", "Sankey", "Map", "Graph", "Funnel"]
     );
     let funnel = b.calc.chart_type("funnel").unwrap();
     assert_eq!(funnel.module.as_deref(), Some("Shapes"));
@@ -216,6 +216,16 @@ fn each_built_in_chart_draws_svg_that_parses() {
             ],
         ),
         chart("Map", &[("longitudes", "[]"), ("latitudes", "[]")]),
+        chart(
+            "Graph",
+            &[
+                ("sources", "['a', 'b', 'c', 'c']"),
+                ("targets", "['b', 'c', 'a', 'c']"),
+                ("edge_labels", "['one', None, 'back', 'again']"),
+                ("direction", "'left'"),
+            ],
+        ),
+        chart("Graph", &[("sources", "[]"), ("targets", "[]")]),
     ];
     let count = controls.len();
     let b = book(&[], controls);
@@ -365,7 +375,7 @@ fn a_module_whose_chart_type_name_is_taken_is_not_loaded() {
     let names: Vec<String> = b.calc.chart_types().into_iter().map(|t| t.name).collect();
     assert_eq!(
         names,
-        ["Bar", "Line", "Pie", "Scatter", "Sankey", "Map", "Funnel"]
+        ["Bar", "Line", "Pie", "Scatter", "Sankey", "Map", "Graph", "Funnel"]
     );
     assert!(matches!(
         b.calc.module_status("Other"),

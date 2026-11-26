@@ -239,14 +239,24 @@ const SPECIAL: &[&str] = &[
     "scatter_chart",
     "sankey_chart",
     "map_chart",
+    // Diagrams (0.8.0, reserved-names version 3).
+    "graph_chart",
     // Gossia pyplot (0.6.0), there without an import.
     "plt",
 ];
 
-/// The names reserved in 0.6.0 (reserved-names version 2), which a workbook
+/// The names reserved since 0.6.0 (reserved-names versions 2 and 3), which a workbook
 /// made before may use for a tab: it opens with a warning to rename the tab,
 /// and until then its formulas see the tab in place of the engine's value.
-pub(crate) const YIELD_TO_TABS: &[&str] = &["true", "false", "null", "plt", "map_chart"];
+pub(crate) const YIELD_TO_TABS: &[&str] = &[
+    "true",
+    "false",
+    "null",
+    "plt",
+    "map_chart",
+    // 0.8.0 (reserved-names version 3).
+    "graph_chart",
+];
 
 fn reserved_set() -> &'static HashSet<&'static str> {
     static SET: OnceLock<HashSet<&'static str>> = OnceLock::new();

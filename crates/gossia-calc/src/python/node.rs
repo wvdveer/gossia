@@ -19,7 +19,7 @@ use std::rc::Rc;
 
 use gossia_core::{Node, Path, Segment, Value};
 use rustpython::vm::builtins::{PyBytes, PyInt, PyList, PySlice, PyStr, PyStrRef};
-use rustpython::vm::function::{FuncArgs, PySetterValue};
+use rustpython::vm::function::{ArgSequence, FuncArgs, PySetterValue};
 use rustpython::vm::protocol::{PyMapping, PyMappingMethods};
 use rustpython::vm::types::{AsMapping, Callable, GetAttr, Iterable, Representable, SetAttr};
 use rustpython::vm::{
@@ -120,6 +120,74 @@ pub(super) mod _gossia {
     #[pyfunction]
     fn text_width(text: PyStrRef) -> f64 {
         super::super::text_width::em(&text.to_string_lossy())
+    }
+
+    /// `layered(widths, heights, froms, tos, direction, node_gap, rank_gap)`:
+    /// a graph's boxes in ranks, for `gossia.diagram` (DESIGN.md, "Diagrams,
+    /// 0.8.0"). Gives `(centres, routes, width, height)`.
+    #[pyfunction]
+    #[allow(clippy::too_many_arguments)]
+    fn layered(
+        widths: ArgSequence<f64>,
+        heights: ArgSequence<f64>,
+        froms: ArgSequence<i64>,
+        tos: ArgSequence<i64>,
+        direction: PyStrRef,
+        node_gap: f64,
+        rank_gap: f64,
+        vm: &VirtualMachine,
+    ) -> PyResult {
+        let sizes = super::layout_sizes(&widths, &heights, vm)?;
+        if froms.len() != tos.len() {
+            return Err(vm.new_value_error(format!(
+                "there are {} edge starts for {} ends",
+                froms.len(),
+                tos.len()
+            )));
+        }
+        let index = |i: i64| usize::try_from(i).unwrap_or(usize::MAX);
+        let edges: Vec<(usize, usize)> = froms
+            .iter()
+            .zip(tos.iter())
+            .map(|(&a, &b)| (index(a), index(b)))
+            .collect();
+        let opts = super::layout_options(&direction, node_gap, rank_gap, vm)?;
+        let layout = crate::graph_layout::layered(&sizes, &edges, &opts)
+            .map_err(|e| vm.new_value_error(e.to_string()))?;
+        Ok(super::layout_result(layout, vm))
+    }
+
+    /// `tree(widths, heights, parents, stack_leaves, direction, node_gap,
+    /// rank_gap)`: a forest as tidy trees; a parent of -1 is a root. Gives
+    /// `(centres, routes, width, height)`, a route for each box from its
+    /// parent.
+    #[pyfunction]
+    #[allow(clippy::too_many_arguments)]
+    fn tree(
+        widths: ArgSequence<f64>,
+        heights: ArgSequence<f64>,
+        parents: ArgSequence<i64>,
+        stack_leaves: bool,
+        direction: PyStrRef,
+        node_gap: f64,
+        rank_gap: f64,
+        vm: &VirtualMachine,
+    ) -> PyResult {
+        let sizes = super::layout_sizes(&widths, &heights, vm)?;
+        let parents: Vec<Option<usize>> = parents
+            .iter()
+            .map(|&p| {
+                if p < 0 {
+                    None
+                } else {
+                    Some(usize::try_from(p).unwrap_or(usize::MAX))
+                }
+            })
+            .collect();
+        let opts = super::layout_options(&direction, node_gap, rank_gap, vm)?;
+        let layout = crate::graph_layout::tree(&sizes, &parents, stack_leaves, &opts)
+            .map_err(|e| vm.new_value_error(e.to_string()))?;
+        Ok(super::layout_result(layout, vm))
     }
 
     /// `BASE64ENCODE(data)`.
@@ -816,4 +884,58 @@ fn matches_to_py(
         )?);
     }
     Ok(vm.ctx.new_list(out).into())
+}
+
+/// The boxes' sizes for the diagram layouts, as pairs.
+fn layout_sizes(widths: &[f64], heights: &[f64], vm: &VirtualMachine) -> PyResult<Vec<(f64, f64)>> {
+    if widths.len() != heights.len() {
+        return Err(vm.new_value_error(format!(
+            "there are {} widths for {} heights",
+            widths.len(),
+            heights.len()
+        )));
+    }
+    Ok(widths
+        .iter()
+        .copied()
+        .zip(heights.iter().copied())
+        .collect())
+}
+
+fn layout_options(
+    direction: &PyStr,
+    node_gap: f64,
+    rank_gap: f64,
+    vm: &VirtualMachine,
+) -> PyResult<crate::graph_layout::Options> {
+    let text = direction.to_string_lossy();
+    let direction = crate::graph_layout::Direction::parse(&text).ok_or_else(|| {
+        vm.new_value_error(format!(
+            "the direction is down, right, up or left, not {text:?}"
+        ))
+    })?;
+    Ok(crate::graph_layout::Options {
+        direction,
+        node_gap,
+        rank_gap,
+    })
+}
+
+/// `(centres, routes, width, height)`, with points as pairs.
+fn layout_result(layout: crate::graph_layout::Layout, vm: &VirtualMachine) -> PyObjectRef {
+    use rustpython::vm::convert::ToPyObject;
+    let point = |p: (f64, f64)| p.to_pyobject(vm);
+    let centres: Vec<PyObjectRef> = layout.centres.into_iter().map(point).collect();
+    let routes: Vec<PyObjectRef> = layout
+        .routes
+        .into_iter()
+        .map(|r| vm.ctx.new_list(r.into_iter().map(point).collect()).into())
+        .collect();
+    (
+        vm.ctx.new_list(centres),
+        vm.ctx.new_list(routes),
+        layout.width,
+        layout.height,
+    )
+        .to_pyobject(vm)
 }

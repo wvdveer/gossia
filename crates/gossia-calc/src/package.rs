@@ -32,7 +32,7 @@ pub const FORMAT_MINOR: u32 = 1;
 /// against the same list.
 /// 2 (0.6.0): `true`, `false` and `null`; `plt` (Gossia pyplot) and
 /// `map_chart`.
-pub const RESERVED_NAMES_VERSION: u32 = 2;
+pub const RESERVED_NAMES_VERSION: u32 = 3;
 
 /// The Python engine, as the manifest records it. The revision is the one
 /// pinned in `vendor.lock`; a file written against another revision is flagged

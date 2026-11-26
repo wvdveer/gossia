@@ -818,6 +818,112 @@ fn a_report_with_gossia_pyplot_charts() {
     check(&mut harness, "report_pyplot", &mut results);
 }
 
+/// Diagrams (20a): a module's own diagrams written with gossia.diagram (a
+/// class diagram, and a tree with stacked leaves) beside the built-in graph.
+const DIAGRAM_GALLERY: &str = "import gossia.diagram as dg
+
+@chart('Classes')
+def classes(*, width, height):
+    d = dg.Diagram(direction='up')
+    d.node('Shape', lines=[['name: str'], ['area()', 'draw()']])
+    d.node('Circle', lines=[['radius: float']])
+    d.node('Square', lines=[['side: float']])
+    d.node('Canvas', lines=[['shapes: list']], colour='tab:green')
+    d.edge('Circle', 'Shape', head='triangle')
+    d.edge('Square', 'Shape', head='triangle')
+    d.edge('Shape', 'Canvas', head='diamond', label='0..*')
+    return d.svg(width, height, title='Shapes')
+
+@chart('Team')
+def team(*, width, height):
+    d = dg.Diagram(layout='tree', stack_leaves=True, node_gap=12, rank_gap=28)
+    d.node('ada', 'Ada Lovelace\\nDirector', shape='round', colour='tab:blue')
+    for lead, people in [('Bo', ['Cy', 'Di', 'Ed']), ('Fay', ['Gus', 'Hal']), ('Ivy', [])]:
+        d.node(lead, shape='round')
+        d.edge('ada', lead, head='none')
+        for p in people:
+            d.node(p, shape='round')
+            d.edge(lead, p, head='none')
+    return d.svg(width, height, title='Team')
+";
+
+#[test]
+fn a_report_with_diagrams() {
+    use gossia_core::form::{Control, ControlKind};
+    if !enabled() {
+        return;
+    }
+    let mut results = SnapshotResults::new();
+    let mut harness = window();
+    harness
+        .state_mut()
+        .session
+        .calc_mut()
+        .add_module("Gallery", DIAGRAM_GALLERY)
+        .unwrap();
+    harness
+        .state_mut()
+        .create_report_tab(
+            "Diagrams",
+            gossia_core::report::ReportKind::SinglePage,
+            None,
+        )
+        .unwrap();
+    let mut design = harness.state().calc().report("Diagrams").unwrap().clone();
+    let mut graph = Control::new(ControlKind::Chart);
+    graph.chart = Some("Graph".into());
+    for (k, v) in [
+        (
+            "sources",
+            "['Idea', 'Plan', 'Plan', 'Build', 'Test', 'Test', 'Fix']",
+        ),
+        (
+            "targets",
+            "['Plan', 'Build', 'Docs', 'Test', 'Ship', 'Fix', 'Test']",
+        ),
+        (
+            "edge_labels",
+            "[None, None, None, None, 'pass', 'fail', None]",
+        ),
+        (
+            "nodes",
+            "['Idea', 'Plan', 'Build', 'Docs', 'Test', 'Fix', 'Ship']",
+        ),
+        (
+            "node_groups",
+            "['Design', 'Design', 'Work', 'Work', 'Check', 'Work', 'Release']",
+        ),
+        ("title", "'Release flow'"),
+    ] {
+        graph.chart_args.insert(k.into(), v.into());
+    }
+    let mut controls = vec![graph];
+    for name in ["Classes", "Team"] {
+        let mut c = Control::new(ControlKind::Chart);
+        c.chart = Some(name.into());
+        controls.push(c);
+    }
+    for (i, c) in controls.iter_mut().enumerate() {
+        c.x = Some(i as u32 * 260);
+        c.y = Some(0);
+        c.width = Some(250);
+        c.height = Some(300);
+    }
+    design.canvas = true;
+    design.layout.controls = controls;
+    harness
+        .state_mut()
+        .session
+        .calc_mut()
+        .set_report("Diagrams", design)
+        .unwrap();
+    harness.state_mut().report.zoom = Some(1.25);
+    for _ in 0..3 {
+        settle(&mut harness);
+    }
+    check(&mut harness, "report_diagrams", &mut results);
+}
+
 /// Owner, 2026-11-10: a node of a simple type whose formula returned the
 /// wrong kind shows that result in red at the end of the formula bar, cut
 /// short when it is long.

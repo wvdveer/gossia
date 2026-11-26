@@ -16,6 +16,7 @@ mod eval;
 pub mod fake;
 pub mod fetches;
 mod forms;
+pub mod graph_layout;
 mod history;
 pub mod http;
 #[cfg(not(target_family = "wasm"))]
@@ -162,6 +163,9 @@ mod report_params_tests;
 #[cfg(test)]
 #[path = "charts_tests.rs"]
 mod charts_tests;
+#[cfg(test)]
+#[path = "graph_layout_tests.rs"]
+mod graph_layout_tests;
 #[cfg(test)]
 #[path = "report_cache_tests.rs"]
 mod report_cache_tests;
