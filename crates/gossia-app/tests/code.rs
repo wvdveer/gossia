@@ -22,8 +22,10 @@ fn window_with(modules: &[(&str, &str)]) -> Harness<'static, GossiaApp> {
     // The test clock runs a quarter of a second a step: typing pauses only
     // when a test says so.
     app.code.pause = 3600.0;
+    // A path typed into a file dialog can take six frames to settle.
     let mut harness = Harness::builder()
         .with_size(egui::vec2(1300.0, 900.0))
+        .with_max_steps(8)
         .build_ui_state(|ui, app: &mut GossiaApp| app.show(ui), app);
     settle(&mut harness);
     harness
