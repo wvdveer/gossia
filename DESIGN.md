@@ -273,7 +273,7 @@ Formulas, form button procedures, and report expressions share one flat namespac
 - The special names above and the exposed stdlib module names.
 - **`true`, `false` and `null`** *(owner, 2026-11-12, 0.6.0; reserved-names version 2)*: JSON's literals, the same as Python's `True`, `False` and `None`, so that JSON pasted into a formula usually works (`{"paid": true, "note": null}`).
 - **`plt`** (Gossia pyplot) and **`map_chart`** (the built-in *Map* chart type), also 0.6.0 and version 2.
-- **`graph_chart`** (the built-in *Graph* chart type), 0.8.0 and version 3; the diagrams to come in 0.8.0 (`org_chart`, `er_diagram`, `mermaid`) join version 3, as 0.8.0 is not released.
+- **`graph_chart`** (the built-in *Graph* chart type) and **`org_chart`** (*Org chart*), 0.8.0 and version 3; the diagrams to come in 0.8.0 (`er_diagram`, `mermaid`) join version 3, as 0.8.0 is not released.
 - **The exception to no shadowing:** a workbook made before 0.6.0 may have a tab named after one of the names versions 2 and 3 reserved (`true`, `false`, `null`, `plt`, `map_chart`, `graph_chart`). It opens with a warning asking to rename the tab, and until then its formulas see the tab in place of the engine's value; once the tab is renamed the name is the engine's again. Older reserved names never give way: a tab named `math` is not seen by formulas at all.
 - Every built-in function name (`SUM`, `IF`, `CONCAT`, `ISERROR`, `VALID`, ...).
 - Any name starting with an underscore or with `gossia`, which are held for internal use.
@@ -2210,7 +2210,7 @@ def approvals(steps, nexts, owners, *, width, height):
 ```
 
 - `Diagram(direction="down", layout="layered", node_gap=16, rank_gap=40, font_size=10, max_text_width=160)`. `layout="tree"` uses the tree layout, which needs each box to have one incoming edge at most (an error names one that has two); `stack_leaves=True` stacks the leaves there.
-- `d.node(key, label=None, *, lines=None, shape="box", colour=None, fill=None, image=None, dashed=False, width=None)`: a box. `label` is its title (the key when not given), wrapped at `max_text_width`, or at `width`. `lines` are its **compartments**, each a list of lines of text under a rule, as UML draws a class's attributes and operations. `shape` is `box`, `round`, `ellipse`, `circle`, `diamond`, `note` or `stadium`. `image` is a `data:` URI drawn at the left of the box, in a circle (no file or URL is ever loaded). A key used twice is an error.
+- `d.node(key, label=None, *, lines=None, shape="box", colour=None, fill=None, image=None, dashed=False, width=None, subtitle=None, badge=None)`: a box. `label` is its title (the key when not given), wrapped at `max_text_width`, or at `width`. `lines` are its **compartments**, each a list of lines of text under a rule, as UML draws a class's attributes and operations. `shape` is `box`, `round`, `ellipse`, `circle`, `diamond`, `note` or `stadium`. `image` is a `data:` URI drawn at the left of the box, in a circle (no file or URL is ever loaded). `subtitle` is a line, or a list of lines, under the title without a rule (the title is then bold); `badge` is a short text, such as initials, drawn white in a filled circle (the box's colour, or grey) where an image would be. Subtitles and badges go in `box` and `round` shapes; a box has an image or a badge, not both. A key used twice is an error.
 - `d.edge(a, b, *, label=None, head="arrow", tail="none", dashed=False, colour=None, width=1.0)`: a line from box `a` to box `b`, with a box made for a key not seen yet. The ends are `none`, `arrow` (filled), `open` (two strokes), `triangle` (hollow: UML's generalisation), `diamond` (filled: composition), `hollow_diamond` (aggregation) and `circle`; database diagrams add crow's feet (20c). Routes are drawn as smooth curves through their points; the label sits at the middle of the route, on the surface colour.
 - `d.svg(width, height, title=None)`: lays out and gives the SVG. The diagram is **scaled down to fit** the chart, never up, and centred; below half its size the text gets too small to read, which is the chart's size to change, not something Gossia hides.
 - Colours follow the built-in charts: lines and text in the text colour, boxes filled with the surface (`.surface`), and `colour` and `fill` take what pyplot takes (names, `C0`, `tab:blue`, hex).
@@ -2228,7 +2228,7 @@ def approvals(steps, nexts, owners, *, width, height):
 
 **Build order** *(owner, 2026-11-26)*.
 - **20a** *(done, 2026-11-26; see the decisions for 20a)*. The layered and tree layouts in Rust, `_gossia.layered` and `_gossia.tree`; `gossia.diagram`; the Graph chart. Tests: the layouts' properties in Rust (no boxes overlap, edges of a graph without cycles point along the direction, no crossings where none are needed on known graphs, a parent centred over its children, the same layout each time), the module and the chart's SVG and errors in Python, and a report with a graph as a snapshot.
-- **20b.** The org chart, with stacked leaves, photos, departments, vacancies, `root` and `depth`.
+- **20b** *(done, 2026-11-26; see the decisions for 20b)*. The org chart, with stacked leaves, photos, departments, vacancies, `root` and `depth`.
 - **20c.** `.schema()` for SQLite, PostgreSQL, MariaDB and ODBC (with the test servers of 6b), the crow's feet, the database diagram, and `.schema()` in Disconnect.
 - **20d.** Mermaid: the parser's frame, flowcharts and frames for subgraphs.
 - **20e.** Mermaid: sequence and state diagrams.
@@ -2243,6 +2243,15 @@ def approvals(steps, nexts, owners, *, width, height):
 - **Images** are clipped to a circle by a clip path whose id is `dg`, a hash of the labels, the number of edges and the chart's size, and the box's number, so two diagrams on a page never share one.
 - **Reserved names version 3**: `graph_chart` is reserved, and gives way to a tab of that name in an older workbook as `map_chart` does.
 - **Tests:** `graph_layout_tests.rs` (15: no overlaps, inside the size, edges along each direction, a start above its successor, no needless crossings, long edges round boxes, cycles keeping their arrows, loops and repeated edges, parts side by side, the same layout each time, 300 boxes quickly, refusals, the tree's centring and contours, stacked leaves, roots side by side), `python/tests_diagram.rs` (8: the module's boxes, lines, labels, shapes, ends, compartments, images, the tree, scaling down, refusals by name, no `dg` in formulas, the Graph chart and its refusals), the Graph chart among the built-in charts parsed by usvg, and the snapshot `report_diagrams` (a graph, a class diagram and a team with stacked leaves).
+
+**Decisions made while building 20b** (2026-11-26).
+- **The chart type is called *Org chart***, drawn by `org_chart` in `charts.py` with `gossia.diagram`'s tree layout, leaves stacked, ranks 28 points apart, and lines without arrows.
+- **Ids are compared as text**, as the Graph chart compares names (so `3` and `3.0` are the same person); a manager id that is empty or not one of the ids puts the person at the top, and the tops are drawn side by side in the order given. Children keep the order of the lists.
+- **Photos and initials.** Initials are drawn only when `photos` is given (so a chart without photos has plain boxes): the first letters of the first and last words of the name, or one letter for a single word, in the department's colour (grey without one). A vacancy gets neither.
+- **`depth`** counts levels below the top (`0` draws the top only). A box whose people are left out gets **`+12`** as its last line, the number of everyone under it, not only the next level. `root` and `depth` combine: the levels count from `root`.
+- **Errors**: an empty id, an id used twice, a person who is their own manager, managers in a circle (named in order, `1 → 3 → 2 → 1`), lists of different lengths, a `root` that is not an id, a `depth` that is not a whole number, more than eight departments.
+- **`gossia.diagram` gained `subtitle=` and `badge=`** on `node`, for the title line and the initials.
+- **Tests:** `python/tests_diagram.rs` (4 more: the chart's text, initials, vacancy and legend; `root`, `depth` and tops side by side; its refusals; subtitles and badges), the Org chart among the built-in charts parsed by usvg, and the snapshot `report_org_chart`.
 
 ### SysML v2, 0.9.0
 

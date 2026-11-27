@@ -649,3 +649,138 @@ def graph_chart(sources, targets, edge_labels=None, nodes=None, node_labels=None
         text = texts[k] if texts is not None else None
         d.edge(a, b, label=None if text is None or _label(text) == '' else _label(text))
     return d.svg(width, height, title=title, legend=legend if len(legend) > 1 else None)
+
+
+def _yes(value):
+    """A yes/no entry: true, a non-zero number, or yes/true/y/1 as text."""
+    value = PLAIN(value)
+    if isinstance(value, str):
+        return value.strip().lower() in ('yes', 'y', 'true', '1')
+    return bool(value)
+
+
+def _initials(name):
+    words = [w for w in name.replace('-', ' ').split() if w[:1].isalnum()]
+    if not words:
+        return ''
+    if len(words) == 1:
+        return words[0][:1].upper()
+    return (words[0][:1] + words[-1][:1]).upper()
+
+
+@chart("Org chart")
+def org_chart(ids, manager_ids, names, titles=None, photos=None, departments=None,
+              vacant=None, root=None, depth=None, title=None, *, width, height):
+    """An organisation chart: a box for each person under their manager.
+    ids, manager_ids and names are lists with one entry per person; a person
+    whose manager is empty (or not in ids) is at the top. titles (a second
+    line), photos (data: URIs; initials where one is missing), departments
+    (colours, with a legend) and vacant (yes/no) are optional lists, one
+    entry each. root draws only the people under that id; depth stops that
+    many levels below the top, showing how many people are not drawn."""
+    keys = [_label(i) for i in _list(ids, 'ids')]
+    count = len(keys)
+    bosses = _optional(manager_ids, 'manager ids', count, 'ids')
+    if bosses is None:
+        raise TypeError('manager_ids must be a list')
+    bosses = [_label(m) for m in bosses]
+    people = _optional(names, 'names', count, 'ids')
+    if people is None:
+        raise TypeError('names must be a list')
+    people = [_label(n) for n in people]
+    jobs = _optional(titles, 'titles', count, 'ids')
+    faces = _optional(photos, 'photos', count, 'ids')
+    teams = _optional(departments, 'departments', count, 'ids')
+    empty = _optional(vacant, 'vacant entries', count, 'ids')
+    index = {}
+    for i, key in enumerate(keys):
+        if key == '':
+            raise ValueError('an id is empty (entry %d)' % (i + 1))
+        if key in index:
+            raise ValueError('the id %s is used twice' % key)
+        index[key] = i
+    parent = [index.get(b, -1) if b != key else -2 for b, key in zip(bosses, keys)]
+    for i, p in enumerate(parent):
+        if p == -2:
+            raise ValueError('%s is their own manager' % keys[i])
+    # Managers that go round in a circle.
+    state = [0] * count
+    for start in range(count):
+        path = []
+        i = start
+        while i >= 0 and state[i] == 0:
+            state[i] = 1
+            path.append(i)
+            i = parent[i]
+        if i >= 0 and state[i] == 1:
+            ring = path[path.index(i):]
+            raise ValueError('the managers go round in a circle: %s'
+                             % ' → '.join(keys[j] for j in ring + [i]))
+        for j in path:
+            state[j] = 2
+    children = [[] for _ in range(count)]
+    tops = []
+    for i, p in enumerate(parent):
+        (children[p] if p >= 0 else tops).append(i)
+    if root is not None:
+        r = _label(root)
+        if r not in index:
+            raise ValueError('the root %s is not one of the ids' % r)
+        tops = [index[r]]
+    if depth is not None:
+        depth = PLAIN(depth)
+        if isinstance(depth, bool) or not isinstance(depth, (int, float))                 or depth != int(depth) or depth < 0:
+            raise ValueError('depth is a whole number of levels, 0 or more')
+        depth = int(depth)
+    colours = {}
+    legend = []
+    if teams is not None:
+        for t in teams:
+            t = _label(t)
+            if t and t not in colours:
+                if len(colours) == len(_SERIES):
+                    raise ValueError('an org chart has at most %d departments'
+                                     % len(_SERIES))
+                colours[t] = _SERIES[len(colours)]
+                legend.append((t, colours[t]))
+
+    def below(i):
+        n, stack = 0, list(children[i])
+        while stack:
+            j = stack.pop()
+            n += 1
+            stack.extend(children[j])
+        return n
+
+    d = _diagram.Diagram(layout='tree', stack_leaves=True, rank_gap=28)
+    order = []
+    stack = [(i, 0) for i in reversed(tops)]
+    while stack:
+        i, level = stack.pop()
+        order.append(i)
+        if depth is not None and level >= depth:
+            continue
+        stack.extend((j, level + 1) for j in reversed(children[i]))
+    shown = set(order)
+    for i in order:
+        is_vacant = empty is not None and _yes(empty[i])
+        sub = []
+        if jobs is not None and _label(jobs[i]):
+            sub.append(_label(jobs[i]))
+        hidden = 0 if all(j in shown for j in children[i]) else below(i)
+        if hidden:
+            sub.append('+%d' % hidden)
+        colour = colours.get(_label(teams[i])) if teams is not None else None
+        image = badge = None
+        if faces is not None:
+            face = _label(faces[i])
+            if face:
+                image = face
+            elif not is_vacant:
+                badge = _initials(people[i])
+        d.node(keys[i], 'Vacant' if is_vacant else people[i], subtitle=sub or None,
+               colour=colour, image=image, badge=badge, dashed=is_vacant)
+    for i in order:
+        if parent[i] >= 0 and parent[i] in shown and i not in tops:
+            d.edge(keys[parent[i]], keys[i], head='none')
+    return d.svg(width, height, title=title, legend=legend if len(legend) > 1 else None)

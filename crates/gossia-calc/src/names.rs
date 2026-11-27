@@ -241,6 +241,7 @@ const SPECIAL: &[&str] = &[
     "map_chart",
     // Diagrams (0.8.0, reserved-names version 3).
     "graph_chart",
+    "org_chart",
     // Gossia pyplot (0.6.0), there without an import.
     "plt",
 ];
@@ -256,6 +257,7 @@ pub(crate) const YIELD_TO_TABS: &[&str] = &[
     "map_chart",
     // 0.8.0 (reserved-names version 3).
     "graph_chart",
+    "org_chart",
 ];
 
 fn reserved_set() -> &'static HashSet<&'static str> {

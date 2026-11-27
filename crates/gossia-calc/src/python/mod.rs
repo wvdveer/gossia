@@ -76,6 +76,7 @@ pub const CHART_FUNCTIONS: &[(&str, &str)] = &[
     ("Sankey", "sankey_chart"),
     ("Map", "map_chart"),
     ("Graph", "graph_chart"),
+    ("Org chart", "org_chart"),
 ];
 
 /// Standard library modules formulas can use by name, without importing them
@@ -369,7 +370,7 @@ impl PythonEngine {
             "false" => Some(vm.ctx.new_bool(false).into()),
             "null" => Some(vm.ctx.none()),
             "plt" => self.shared.stdlib.borrow().get("gossia.pyplot").cloned(),
-            "map_chart" | "graph_chart" => self.prelude.get_item(name, vm).ok(),
+            "map_chart" | "graph_chart" | "org_chart" => self.prelude.get_item(name, vm).ok(),
             _ => None,
         }
     }

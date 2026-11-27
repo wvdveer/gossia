@@ -118,9 +118,12 @@ class Diagram:
         self._edges = []
 
     def node(self, key, label=None, *, lines=None, shape='box', colour=None, fill=None,
-             image=None, dashed=False, width=None):
-        """A box. `label` is its title (the key when not given); `lines` are
-        its compartments, each a list of lines of text under a rule."""
+             image=None, dashed=False, width=None, subtitle=None, badge=None):
+        """A box. `label` is its title (the key when not given); `subtitle`
+        is a line (or a list of lines) under it, without a rule; `lines` are
+        its compartments, each a list of lines of text under a rule. `image`
+        is a data: URI drawn in a circle at the left; `badge` is a short text
+        (initials) drawn there in a filled circle in place of an image."""
         key = PLAIN(key)
         if key in self._index:
             if getattr(self._nodes[self._index[key]], 'auto', False):
@@ -159,6 +162,20 @@ class Diagram:
                 raise ValueError('an image is a data: URI (data:image/...), not a file or '
                                  'a web address')
         node.image = image
+        if subtitle is None:
+            node.subtitle = []
+        else:
+            subtitle = PLAIN(subtitle)
+            if isinstance(subtitle, (list, tuple)):
+                node.subtitle = [_text(t) for t in subtitle if t is not None]
+            else:
+                node.subtitle = [_text(subtitle)]
+        node.badge = None if badge is None or _text(badge) == '' else _text(badge)
+        if node.badge and image:
+            raise ValueError('a box has an image or a badge, not both')
+        if (node.subtitle or node.badge) and shape not in ('box', 'round'):
+            raise ValueError("a subtitle or badge goes in a 'box' or 'round' shape, not %r"
+                             % shape)
         node.dashed = bool(dashed)
         node.width = None if width is None else float(width)
         return key
@@ -193,20 +210,21 @@ class Diagram:
     def _measure(self, node):
         size = self.font_size
         line_h = size * _LINE
-        bold = bool(node.lines)
+        bold = bool(node.lines or node.subtitle)
         limit = node.width - 2 * _PAD_X if node.width else self.max_text_width
         title = _wrap(node.label, size, limit, bold) if node.label else []
+        sub = [l for t in node.subtitle for l in _wrap(t, size, limit)]
         parts = [[l for t in part for l in _wrap(t, size, limit)] for part in node.lines]
-        widths = [_width(t, size, bold) for t in title]
+        widths = [_width(t, size, bold) for t in title] + [_width(t, size) for t in sub]
         for part in parts:
             widths += [_width(t, size) for t in part]
         text_w = max(widths + [0.0])
-        title_h = max(len(title), 1) * line_h
+        title_h = max(len(title) + len(sub), 1) * line_h
         h = title_h + 2 * _PAD_Y
         for part in parts:
             h += max(len(part), 1) * line_h + 2 * _PAD_Y
         image_d = 0.0
-        if node.image:
+        if node.image or node.badge:
             image_d = max(title_h, 24.0)
             text_w += image_d + _PAD_X
             h = max(h, image_d + 2 * _PAD_Y)
@@ -223,6 +241,7 @@ class Diagram:
         elif node.shape == 'note':
             w += 6
         node.title_lines = title
+        node.sub_lines = sub
         node.parts = parts
         node.image_d = image_d
         node.size = (w, h)
@@ -331,8 +350,8 @@ class Diagram:
 
         size = self.font_size
         line_h = size * _LINE
-        title_h = max(len(node.title_lines), 1) * line_h
-        bold = bool(node.parts)
+        title_h = max(len(node.title_lines) + len(node.sub_lines), 1) * line_h
+        bold = bool(node.parts or node.sub_lines)
         y = y0 + _PAD_Y
         if node.shape == 'diamond' or node.shape in ('ellipse', 'circle'):
             y = cy - title_h / 2
@@ -346,6 +365,18 @@ class Diagram:
                        % (_esc(node.image), _f(ix), _f(iy), _f(d), _f(d), uid))
             tx, anchor = ix + d + _PAD_X, 'start'
             y = (iy + d / 2 - title_h / 2) if not node.parts else y
+        elif node.badge:
+            d = node.image_d
+            ix, iy = x0 + _PAD_X, cy - d / 2 if not node.parts else y0 + _PAD_Y
+            out.append('<circle cx="%s" cy="%s" r="%s" fill="%s"/>'
+                       % (_f(ix + d / 2), _f(iy + d / 2), _f(d / 2), node.colour or '#8c8c8c'))
+            badge_size = min(size, d * 0.42)
+            out.append('<text x="%s" y="%s" font-size="%s" text-anchor="middle" '
+                       'font-weight="600" fill="#ffffff">%s</text>'
+                       % (_f(ix + d / 2), _f(iy + d / 2 + 0.36 * badge_size), _f(badge_size),
+                          _esc(node.badge)))
+            tx, anchor = ix + d + _PAD_X, 'start'
+            y = (iy + d / 2 - title_h / 2) if not node.parts else y
         else:
             tx, anchor = cx, 'middle'
         weight = ' font-weight="600"' if bold else ''
@@ -354,8 +385,14 @@ class Diagram:
                        'fill="currentColor"%s>%s</text>'
                        % (_f(tx), _f(y + i * line_h + line_h / 2 + 0.36 * size), _f(size),
                           anchor, weight, _esc(line)))
+        first = len(node.title_lines)
+        for i, line in enumerate(node.sub_lines):
+            out.append('<text x="%s" y="%s" font-size="%s" text-anchor="%s" '
+                       'fill="currentColor" fill-opacity="0.7">%s</text>'
+                       % (_f(tx), _f(y + (first + i) * line_h + line_h / 2 + 0.36 * size),
+                          _f(size), anchor, _esc(line)))
         y = y0 + _PAD_Y + title_h + _PAD_Y
-        if node.image and node.parts:
+        if (node.image or node.badge) and node.parts:
             y = max(y, y0 + node.image_d + 2 * _PAD_Y)
         for part in node.parts:
             out.append('<line x1="%s" y1="%s" x2="%s" y2="%s" %s/>'

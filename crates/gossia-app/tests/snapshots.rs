@@ -924,6 +924,70 @@ fn a_report_with_diagrams() {
     check(&mut harness, "report_diagrams", &mut results);
 }
 
+/// DESIGN.md, "Diagrams, 0.8.0", step 20b: the built-in org chart, with a
+/// photo, initials, departments, a vacancy, stacked leaves and people left
+/// out below `depth`.
+#[test]
+fn a_report_with_an_org_chart() {
+    use gossia_core::form::{Control, ControlKind};
+    if !enabled() {
+        return;
+    }
+    let mut results = SnapshotResults::new();
+    let mut harness = window();
+    harness
+        .state_mut()
+        .create_report_tab("Staff", gossia_core::report::ReportKind::SinglePage, None)
+        .unwrap();
+    let mut design = harness.state().calc().report("Staff").unwrap().clone();
+    let mut org = Control::new(ControlKind::Chart);
+    org.chart = Some("Org chart".into());
+    let pixel = "'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='";
+    let photos = format!("[{pixel}, None, None, None, None, None, None, None, None, None, None]");
+    for (k, v) in [
+        ("ids", "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]"),
+        ("manager_ids", "[None, 1, 1, 1, 2, 2, 3, 3, 3, 4, 10]"),
+        (
+            "names",
+            "['Ada Lovelace', 'Bo Chen', 'Cy Diaz', 'Di Evans', 'Ed Fox', 'Fay Gill',              'Gus Hall', '', 'Ivy Jones', 'Jo King', 'Kai Lee']",
+        ),
+        (
+            "titles",
+            "['Director', 'Engineering', 'Sales', 'Finance', 'Developer', 'Tester',              'Account manager', 'Account manager', 'Account manager', 'Accountant', 'Clerk']",
+        ),
+        (
+            "departments",
+            "['Board', 'Engineering', 'Sales', 'Finance', 'Engineering', 'Engineering',              'Sales', 'Sales', 'Sales', 'Finance', 'Finance']",
+        ),
+        (
+            "vacant",
+            "[False, False, False, False, False, False, False, True, False, False, False]",
+        ),
+        ("depth", "2"),
+        ("title", "'Staff'"),
+    ] {
+        org.chart_args.insert(k.into(), v.into());
+    }
+    org.chart_args.insert("photos".into(), photos);
+    org.x = Some(0);
+    org.y = Some(0);
+    org.width = Some(770);
+    org.height = Some(320);
+    design.canvas = true;
+    design.layout.controls = vec![org];
+    harness
+        .state_mut()
+        .session
+        .calc_mut()
+        .set_report("Staff", design)
+        .unwrap();
+    harness.state_mut().report.zoom = Some(1.25);
+    for _ in 0..3 {
+        settle(&mut harness);
+    }
+    check(&mut harness, "report_org_chart", &mut results);
+}
+
 /// Owner, 2026-11-10: a node of a simple type whose formula returned the
 /// wrong kind shows that result in red at the end of the formula bar, cut
 /// short when it is long.

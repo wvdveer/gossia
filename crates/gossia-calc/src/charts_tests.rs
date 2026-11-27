@@ -124,7 +124,15 @@ fn the_built_in_chart_types_come_first_then_those_of_the_modules() {
     assert_eq!(
         names,
         [
-            "Bar", "Line", "Pie", "Scatter", "Sankey", "Map", "Graph", "Funnel"
+            "Bar",
+            "Line",
+            "Pie",
+            "Scatter",
+            "Sankey",
+            "Map",
+            "Graph",
+            "Org chart",
+            "Funnel",
         ]
     );
     let funnel = b.calc.chart_type("funnel").unwrap();
@@ -228,6 +236,23 @@ fn each_built_in_chart_draws_svg_that_parses() {
             ],
         ),
         chart("Graph", &[("sources", "[]"), ("targets", "[]")]),
+        chart(
+            "Org chart",
+            &[
+                ("ids", "[1, 2, 3, 4, 5]"),
+                ("manager_ids", "[None, 1, 1, 2, 2]"),
+                ("names", "['Ada Lovelace', 'Bo', 'Cy', 'Di', 'Ed']"),
+                ("titles", "['Director', 'Lead', None, '', 'Tester']"),
+                ("photos", "[None, '', None, None, None]"),
+                ("departments", "['Board', 'Work', 'Work', 'Work', 'Test']"),
+                ("vacant", "[False, False, 'yes', 0, 0]"),
+                ("depth", "1"),
+            ],
+        ),
+        chart(
+            "Org chart",
+            &[("ids", "[]"), ("manager_ids", "[]"), ("names", "[]")],
+        ),
     ];
     let count = controls.len();
     let b = book(&[], controls);
@@ -378,7 +403,15 @@ fn a_module_whose_chart_type_name_is_taken_is_not_loaded() {
     assert_eq!(
         names,
         [
-            "Bar", "Line", "Pie", "Scatter", "Sankey", "Map", "Graph", "Funnel"
+            "Bar",
+            "Line",
+            "Pie",
+            "Scatter",
+            "Sankey",
+            "Map",
+            "Graph",
+            "Org chart",
+            "Funnel",
         ]
     );
     assert!(matches!(

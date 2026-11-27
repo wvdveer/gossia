@@ -306,3 +306,151 @@ fn the_graph_chart_refuses_what_does_not_fit() {
         assert!(e.contains(want), "{formula}: {e}");
     }
 }
+
+const STAFF: &str = "ids=[1, 2, 3, 4, 5, 6], manager_ids=[None, 1, 1, 2, 2, 3], \
+     names=['Ada Lovelace', 'Bo Chen', 'Cy', 'Di Evans', 'Ed', 'Fay']";
+
+#[test]
+fn the_org_chart() {
+    let svg = svg_of(
+        "",
+        &format!(
+            "org_chart({STAFF}, titles=['Director', 'Lead', 'Lead', None, 'Tester', ''], \
+             photos=[None, '', None, None, None, None], \
+             departments=['Board', 'Work', 'Test', 'Work', 'Work', 'Test'], \
+             vacant=[False, False, False, 'yes', 0, 0], title='Staff', width=600, height=400)"
+        ),
+    );
+    let t = texts(&svg);
+    for want in [
+        "Staff",
+        "Ada Lovelace",
+        "Director",
+        "Bo Chen",
+        "Lead",
+        "Cy",
+        "Vacant",
+        "Ed",
+        "Tester",
+        "Fay",
+        "Board",
+        "Work",
+        "Test",
+    ] {
+        assert!(t.iter().any(|s| s == want), "{want}: {t:?}");
+    }
+    // Initials in place of missing photos, none for the vacancy.
+    for badge in ["AL", "BC", "C", "E", "F"] {
+        assert!(t.iter().any(|s| s == badge), "{badge}: {t:?}");
+    }
+    assert!(!t.iter().any(|s| s == "DE"), "{t:?}");
+    assert!(!t.iter().any(|s| s == "Di Evans"), "{t:?}");
+    // The vacancy is dashed; lines have no arrows.
+    assert_eq!(svg.matches("stroke-dasharray=\"4 3\"").count(), 1, "{svg}");
+    assert!(!svg.contains(" Z\" fill=\"currentColor\""), "{svg}");
+    // Without photos there are no initials.
+    let plain = svg_of("", &format!("org_chart({STAFF}, width=600, height=400)"));
+    assert!(!texts(&plain).iter().any(|s| s == "AL"), "{plain}");
+}
+
+#[test]
+fn the_org_chart_root_and_depth() {
+    let part = svg_of(
+        "",
+        &format!("org_chart({STAFF}, root=2, width=600, height=400)"),
+    );
+    let t = texts(&part);
+    assert_eq!(t.len(), 3, "{t:?}");
+    for want in ["Bo Chen", "Di Evans", "Ed"] {
+        assert!(t.iter().any(|s| s == want), "{want}: {t:?}");
+    }
+    let top = svg_of(
+        "",
+        &format!("org_chart({STAFF}, depth=1, width=600, height=400)"),
+    );
+    let t = texts(&top);
+    for want in ["Ada Lovelace", "Bo Chen", "Cy", "+2", "+1"] {
+        assert!(t.iter().any(|s| s == want), "{want}: {t:?}");
+    }
+    assert!(!t.iter().any(|s| s == "Ed"), "{t:?}");
+    let only = svg_of(
+        "",
+        &format!("org_chart({STAFF}, depth=0, width=600, height=400)"),
+    );
+    assert!(texts(&only).iter().any(|s| s == "+5"), "{only}");
+    // Two people without a manager in ids are side by side at the top.
+    let two = svg_of(
+        "",
+        "org_chart([1, 2, 3], [None, 99, 1], ['A', 'B', 'C'], width=300, height=200)",
+    );
+    let mut t = texts(&two);
+    t.sort();
+    assert_eq!(t, vec!["A", "B", "C"]);
+}
+
+#[test]
+fn the_org_chart_refuses_what_does_not_fit() {
+    let cases = [
+        (
+            "org_chart([1, 1], [None, 1], ['A', 'B'], width=300, height=200)",
+            "the id 1 is used twice",
+        ),
+        (
+            "org_chart([1, 2, 3], [3, 1, 2], ['A', 'B', 'C'], width=300, height=200)",
+            "go round in a circle: 1 → 3 → 2 → 1",
+        ),
+        (
+            "org_chart([1], [1], ['A'], width=300, height=200)",
+            "1 is their own manager",
+        ),
+        (
+            "org_chart([1, 2], [None], ['A', 'B'], width=300, height=200)",
+            "1 manager ids for 2 ids",
+        ),
+        (
+            "org_chart([1], [None], ['A'], titles=['x', 'y'], width=300, height=200)",
+            "2 titles for 1 ids",
+        ),
+        (
+            "org_chart([1], [None], ['A'], root=7, width=300, height=200)",
+            "the root 7 is not one of the ids",
+        ),
+        (
+            "org_chart([1], [None], ['A'], depth=-1, width=300, height=200)",
+            "depth is a whole number",
+        ),
+        (
+            "org_chart([1], [None], ['A'], photos=['C:/a.png'], width=300, height=200)",
+            "an image is a data: URI",
+        ),
+    ];
+    for (formula, want) in cases {
+        let e = error_of("", formula);
+        assert!(e.contains(want), "{formula}: {e}");
+    }
+}
+
+#[test]
+fn subtitles_and_badges() {
+    let source = r#"
+import gossia.diagram as dg
+
+def card(what="ok"):
+    d = dg.Diagram()
+    if what == "ok":
+        d.node("a", "Ada", subtitle=["Director", "London"], badge="A", colour="tab:orange")
+    if what == "both":
+        d.node("a", badge="A", image="data:image/png;base64,AA==")
+    if what == "shape":
+        d.node("a", subtitle="x", shape="circle")
+    return d.svg(300, 200)
+"#;
+    let svg = svg_of(source, "card()");
+    let t = texts(&svg);
+    assert_eq!(t, vec!["A", "Ada", "Director", "London"], "{svg}");
+    assert!(svg.contains("font-weight=\"600\">Ada<"), "{svg}");
+    assert!(svg.contains("fill-opacity=\"0.7\">Director<"), "{svg}");
+    assert!(svg.contains("fill=\"#ff7f0e\"/>"), "{svg}");
+    assert!(error_of(source, "card('both')").contains("an image or a badge, not both"));
+    assert!(error_of(source, "card('shape')").contains("a subtitle or badge goes in"));
+}
